@@ -16,9 +16,12 @@ test('REST API supports the complete event booking workflow', async () => {
     }
   };
 
+  const repository = new MemoryRepository();
+  const tokenSecret = 'test-secret-that-is-at-least-32-characters-long';
   const server = createAppServer({
-    repository: new MemoryRepository(),
-    paymentGateway
+    repository,
+    paymentGateway,
+    tokenSecret
   });
 
   await new Promise((resolve) => {
@@ -27,11 +30,11 @@ test('REST API supports the complete event booking workflow', async () => {
   const address = server.address();
   const baseUrl = `http://127.0.0.1:${address.port}`;
 
-  const request = async (method, path, userId, body) => {
+  const request = async (method, path, token, body) => {
     const response = await fetch(`${baseUrl}${path}`, {
       method,
       headers: {
-        ...(userId ? { 'x-user-id': userId } : {}),
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {})
       },
       ...(body ? { body: JSON.stringify(body) } : {})
@@ -43,11 +46,58 @@ test('REST API supports the complete event booking workflow', async () => {
     };
   };
 
+  const createTestUser = async (email, role = 'ATTENDEE') => {
+  const signup = await request(
+    'POST',
+    '/api/auth/signup',
+    null,
+    {
+      email,
+      password: 'Password123!'
+    }
+  );
+
+  assert.equal(signup.status, 201);
+
+  // Assign privileged roles only through trusted test setup.
+  if (role !== 'ATTENDEE') {
+    const user = await repository.getUserByEmail(email);
+    user.role = role;
+    await repository.saveUser(user);
+  }
+
+  const login = await request(
+    'POST',
+    '/api/auth/login',
+    null,
+    {
+      email,
+      password: 'Password123!'
+    }
+  );
+
+  assert.equal(login.status, 200);
+
+  return login.data.token;
+};
   try {
     const health = await request('GET', '/health');
 
     assert.equal(health.status, 200);
     assert.deepEqual(health.data, { status: 'ok' });
+
+const organizerToken = await createTestUser(
+  'organizer@test.com',
+  'ORGANIZER'
+);
+
+const attendee1Token = await createTestUser(
+  'attendee1@test.com'
+);
+
+const attendee2Token = await createTestUser(
+  'attendee2@test.com'
+);
 
     const unauthenticated = await request(
       'POST',
@@ -64,7 +114,7 @@ test('REST API supports the complete event booking workflow', async () => {
     assert.equal(unauthenticated.status, 401);
     assert.equal(unauthenticated.data.error.code, 'UNAUTHENTICATED');
 
-    const created = await request('POST', '/api/events', 'organizer-1', {
+    const created = await request('POST', '/api/events', organizerToken, {
       title: 'Tech Conference',
       city: 'Lagos',
       venue: 'Convention Centre',
@@ -78,7 +128,7 @@ test('REST API supports the complete event booking workflow', async () => {
     const tier = await request(
       'POST',
       `/api/events/${eventId}/tiers`,
-      'organizer-1',
+      organizerToken,
       {
         name: 'General',
         priceCents: 500000,
@@ -87,12 +137,12 @@ test('REST API supports the complete event booking workflow', async () => {
     );
 
     assert.equal(tier.status, 201);
-    assert.equal(tier.data.seatsLeft, 3);
+    assert.equal(tier.data.inventory.availableSeats, 3);
 
     const published = await request(
       'POST',
       `/api/events/${eventId}/publish`,
-      'organizer-1'
+      organizerToken
     );
 
     assert.equal(published.status, 200);
@@ -103,19 +153,19 @@ test('REST API supports the complete event booking workflow', async () => {
     assert.equal(events.status, 200);
     assert.equal(events.data.length, 1);
 
-    const booking = await request('POST', '/api/bookings', 'attendee-1', {
+    const booking = await request('POST', '/api/bookings', attendee1Token, {
       tierId: tier.data.id,
       quantity: 2
     });
 
     assert.equal(booking.status, 201);
     assert.equal(booking.data.status, 'PENDING');
-    assert.equal(booking.data.amountCents, 1000000);
+    assert.equal(booking.data.totalPriceInMinorUnits, 1000000);
 
     const declined = await request(
       'POST',
       `/api/bookings/${booking.data.reference}/pay`,
-      'attendee-1',
+      attendee1Token,
       { paymentToken: 'tok_declined' }
     );
 
@@ -125,7 +175,7 @@ test('REST API supports the complete event booking workflow', async () => {
     const pending = await request(
       'GET',
       `/api/bookings/${booking.data.reference}`,
-      'attendee-1'
+      attendee1Token
     );
 
     assert.equal(pending.data.status, 'PENDING');
@@ -133,7 +183,7 @@ test('REST API supports the complete event booking workflow', async () => {
     const paid = await request(
       'POST',
       `/api/bookings/${booking.data.reference}/pay`,
-      'attendee-1',
+      attendee1Token,
       { paymentToken: 'tok_success' }
     );
 
@@ -143,7 +193,7 @@ test('REST API supports the complete event booking workflow', async () => {
     const repeatedPayment = await request(
       'POST',
       `/api/bookings/${booking.data.reference}/pay`,
-      'attendee-1',
+      attendee1Token,
       { paymentToken: 'tok_success' }
     );
 
@@ -154,7 +204,7 @@ test('REST API supports the complete event booking workflow', async () => {
     const cancelledBooking = await request(
       'POST',
       '/api/bookings',
-      'attendee-2',
+      attendee2Token,
       {
         tierId: tier.data.id,
         quantity: 1
@@ -166,7 +216,7 @@ test('REST API supports the complete event booking workflow', async () => {
     const cancelled = await request(
       'POST',
       `/api/bookings/${cancelledBooking.data.reference}/cancel`,
-      'attendee-2'
+      attendee2Token
     );
 
     assert.equal(cancelled.status, 200);
@@ -182,7 +232,7 @@ test('REST API supports the complete event booking workflow', async () => {
     const forbidden = await request(
       'GET',
       `/api/bookings/${booking.data.reference}`,
-      'attendee-2'
+      attendee2Token
     );
 
     assert.equal(forbidden.status, 403);

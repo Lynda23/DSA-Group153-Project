@@ -1,16 +1,26 @@
 import {
   NotFoundError,
-  UnauthenticatedError
+  UnauthenticatedError,
+  ForbiddenError,
 } from '../domain/errors.js';
 
-function requireUserId(headers) {
-  const userId = headers['x-user-id'];
+function requireUser(headers, authService) {
+  const authorization = headers.authorization;
 
-  if (typeof userId !== 'string' || !userId.trim()) {
+  if (
+    typeof authorization !== 'string' ||
+    !authorization.startsWith('Bearer ')
+  ) {
     throw new UnauthenticatedError();
   }
 
-  return userId.trim();
+  return authService.verifyToken(authorization.slice(7));
+}
+
+function requireRole(user, ...allowedRoles) {
+  if (!allowedRoles.includes(user.role)) {
+    throw new ForbiddenError('You do not have permission to perform this action.');
+  }
 }
 
 function serializeTier(tier) {
@@ -58,10 +68,29 @@ export async function handleApiRequest({
   url,
   headers,
   body,
+  authService,
   eventService,
   bookingService
 }) {
   const path = url.pathname;
+
+    if (method === 'POST' && path === '/api/auth/signup') {
+    const user = await authService.signup(body);
+
+    return {
+      statusCode: 201,
+      body: user
+    };
+  }
+
+  if (method === 'POST' && path === '/api/auth/login') {
+    const result = await authService.login(body);
+
+    return {
+      statusCode: 200,
+      body: result
+    };
+  }
 
   if (method === 'GET' && path === '/api/events') {
     const events = await eventService.listEvents(
@@ -75,12 +104,14 @@ export async function handleApiRequest({
   }
 
   if (method === 'POST' && path === '/api/events') {
-    const organizerId = requireUserId(headers);
+  const user = requireUser(headers, authService);
+  requireRole(user, 'ORGANIZER');
+  const organizerId = user.sub;
 
-    const event = await eventService.createEvent({
+  const event = await eventService.createEvent({
     ...body,
     organizerId
-    });
+  });
 
     return {
       statusCode: 201,
@@ -90,37 +121,38 @@ export async function handleApiRequest({
 
   const tierMatch = path.match(/^\/api\/events\/([^/]+)\/tiers$/);
 
-  if (method === 'POST' && tierMatch) {
-  const organizerId = requireUserId(headers);
+ if (method === 'POST' && tierMatch) {
+  const user = requireUser(headers, authService);
+  requireRole(user, 'ORGANIZER');
+
+  const organizerId = user.sub;
+  const [, eventId] = tierMatch;
 
   const tier = await eventService.addTicketTier(
-    tierMatch[1],
+    eventId,
     organizerId,
     body
   );
 
-    return {
-      statusCode: 201,
-      body: serializeTier(tier)
-    };
-  }
+  return { statusCode: 201, body: tier };
+}
 
   const publishMatch = path.match(
     /^\/api\/events\/([^/]+)\/(publish|unpublish)$/
   );
 
   if (method === 'POST' && publishMatch) {
-    const organizerId = requireUserId(headers);
-    const [, eventId, action] = publishMatch;
+  const user = requireUser(headers, authService);
+  requireRole(user, 'ORGANIZER');
 
-    const event = action === 'publish'
-      ? await eventService.publishEvent(eventId, organizerId)
-      : await eventService.unpublishEvent(eventId, organizerId);
+  const organizerId = user.sub;
+  const [, eventId, action] = publishMatch;
 
-    return {
-      statusCode: 200,
-      body: serializeEvent(event)
-    };
+  const event = action === 'publish'
+    ? await eventService.publishEvent(eventId, organizerId)
+    : await eventService.unpublishEvent(eventId, organizerId);
+
+  return { statusCode: 200, body: event };
   }
 
   const eventMatch = path.match(/^\/api\/events\/([^/]+)$/);
@@ -135,60 +167,57 @@ export async function handleApiRequest({
   }
 
   if (method === 'POST' && path === '/api/bookings') {
-    const userId = requireUserId(headers);
+    const user = requireUser(headers, authService);
+    requireRole(user, 'ATTENDEE');
+
+    const userId = user.sub;
 
     const booking = await bookingService.createBooking({
       ...body,
       userId
     });
 
-    return {
-      statusCode: 201,
-      body: serializeBooking(booking)
-    };
+    return { statusCode: 201, body: booking };
   }
 
+  if (method === 'GET' && path === '/api/bookings') {
+  const user = requireUser(headers, authService);
+  requireRole(user, 'ATTENDEE');
+
+  const bookings = await bookingService.listBookingsForUser(user.sub);
+
+  return { statusCode: 200, body: bookings };
+}
   const bookingMatch = path.match(
     /^\/api\/bookings\/([^/]+)(?:\/(pay|cancel))?$/
   );
 
   if (bookingMatch) {
-    const [, reference, action] = bookingMatch;
-    const userId = requireUserId(headers);
+  const [, reference, action] = bookingMatch;
+  const user = requireUser(headers, authService);
+  requireRole(user, 'ATTENDEE');
 
-    if (method === 'GET' && !action) {
-      const booking = await bookingService.getBooking(reference, userId);
+  const userId = user.sub;
 
-      return {
-        statusCode: 200,
-        body: serializeBooking(booking)
-      };
-    }
+  if (method === 'GET' && !action) {
+    const booking = await bookingService.getBooking(reference, userId);
+    return { statusCode: 200, body: booking };
+  }
 
-    if (method === 'POST' && action === 'pay') {
-      const booking = await bookingService.payBooking(
-        reference,
-        userId,
-        body.paymentToken
-      );
+  if (method === 'POST' && action === 'pay') {
+  const booking = await bookingService.payBooking(
+    reference,
+    userId,
+    body.paymentToken
+  );
 
-      return {
-        statusCode: 200,
-        body: serializeBooking(booking)
-      };
-    }
+  return { statusCode: 200, body: booking };
+}
 
-    if (method === 'POST' && action === 'cancel') {
-      const booking = await bookingService.cancelBooking(
-        reference,
-        userId
-      );
-
-      return {
-        statusCode: 200,
-        body: serializeBooking(booking)
-      };
-    }
+  if (method === 'POST' && action === 'cancel') {
+    const booking = await bookingService.cancelBooking(reference, userId);
+    return { statusCode: 200, body: booking };
+  }
   }
 
   throw new NotFoundError('API endpoint not found.');

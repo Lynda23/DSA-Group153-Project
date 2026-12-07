@@ -3,6 +3,22 @@ export class MemoryRepository {
     this.events = new Map();
     this.tiers = new Map();
     this.bookings = new Map();
+    this.users = new Map();
+  }
+
+  async saveUser(user) {
+    this.users.set(user.id, user);
+    return user;
+  }
+
+  async getUserByEmail(email) {
+    return [...this.users.values()].find(
+      (user) => user.email === email
+    ) ?? null;
+  }
+
+  async getUserById(id) {
+    return this.users.get(id) ?? null;
   }
 
   async saveEvent(event) {
@@ -16,6 +32,12 @@ export class MemoryRepository {
 
   async listEvents() {
     return [...this.events.values()];
+  }
+
+  async listEventsForOrganizer(organizerId) {
+    return [...this.events.values()].filter(
+      (event) => event.organizerId === organizerId
+    );
   }
 
   async saveTier(tier) {

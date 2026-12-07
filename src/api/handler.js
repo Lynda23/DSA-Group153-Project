@@ -43,6 +43,7 @@ function sendJson(response, statusCode, body) {
 
 export function createRequestHandler({
   publicDirectory,
+  authService,
   eventService,
   bookingService
 }) {
@@ -77,6 +78,7 @@ export function createRequestHandler({
           url,
           headers: request.headers,
           body,
+          authService,
           eventService,
           bookingService
         });

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create Account | TicketHub</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="module" src="js/pages/signup.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <nav class="navbar">
+      <a href="index.html" class="brand">TicketHub</a>
+      <a href="login.html" class="nav-link">Log in</a>
+    </nav>
+  </header>
+
+  <main class="event-page">
+    <section class="booking-section">
+      <h1>Create your account</h1>
+      <p>Join TicketHub and start booking events.</p>
+
+      <form id="signupForm" class="booking-form">
+        <div class="filter-field">
+          <label for="email">Email address</label>
+          <input type="email" id="email" required>
+        </div>
+
+        <div class="filter-field">
+          <label for="password">Password</label>
+          <input type="password" id="password" minlength="8" required>
+          <small>Use at least 8 characters.</small>
+        </div>
+
+        <button type="submit" class="primary-button">Create account</button>
+        <p id="signupMessage" class="results-message" aria-live="polite"></p>
+      </form>
+
+      <p>Already registered? <a href="login.html">Log in</a>.</p>
+    </section>
+  </main>
+</body>
+</html>
