@@ -3,10 +3,105 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Event Ticketing Platform</title>
+  <meta name="description" content="Discover events and book your tickets easily.">
+  <title>Discover Events | TicketHub</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="module" src="js/pages/home.js"></script>
 </head>
 <body>
-  <h1>Event Ticketing and Booking Platform</h1>
-  <p>Our event booking platform is running.</p>
+  <header class="site-header">
+    <nav class="navbar">
+      <a href="index.html" class="brand">TicketHub</a>
+      <a href="#events" class="nav-link">Explore Events</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-content">
+        <p class="eyebrow">MAKE EVERY MOMENT COUNT</p>
+        <h1>Find your next great experience.</h1>
+        <p>Discover exciting events, connect with people and book your tickets with ease.</p>
+        <a href="#events" class="primary-button">Explore events</a>
+      </div>
+    </section>
+
+    <section class="events-section" id="events">
+      <div class="section-heading">
+        <p class="eyebrow">WHAT'S HAPPENING</p>
+        <h2>Explore upcoming events</h2>
+        <p>Find an event that matches your interests.</p>
+      </div>
+
+      <form id="filterForm" class="filter-form">
+        <div class="filter-field search-field">
+          <label for="searchInput">Search events</label>
+          <input
+            type="search"
+            id="searchInput"
+            placeholder="Search by event, city or venue"
+          >
+        </div>
+
+        <div class="filter-field">
+          <label for="cityFilter">City</label>
+          <input
+            type="text"
+            id="cityFilter"
+            placeholder="Enter a city"
+          >
+        </div>
+
+        <div class="filter-field">
+          <label for="fromDate">From date</label>
+          <input type="date" id="fromDate">
+        </div>
+
+        <div class="filter-field">
+          <label for="toDate">To date</label>
+          <input type="date" id="toDate">
+        </div>
+
+        <div class="filter-field">
+          <label for="maxPrice">Maximum price (₦)</label>
+          <input
+            type="number"
+            id="maxPrice"
+            min="0"
+            placeholder="Any price"
+          >
+        </div>
+
+        <div class="filter-field">
+          <label for="sortBy">Sort events</label>
+          <select id="sortBy">
+            <option value="date">Date</option>
+            <option value="price">Lowest price</option>
+            <option value="availability">Most available</option>
+          </select>
+        </div>
+
+        <div class="availability-filter">
+          <input type="checkbox" id="onlyAvailable">
+          <label for="onlyAvailable">Show available tickets only</label>
+        </div>
+
+        <div class="filter-actions">
+          <button type="submit" class="primary-button">Apply filters</button>
+          <button type="reset" class="secondary-button">Clear filters</button>
+        </div>
+      </form>
+
+      <p id="resultsMessage" class="results-message" aria-live="polite">
+        Loading events...
+      </p>
+
+      <div id="eventsGrid" class="events-grid"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>&copy; 2026 TicketHub. All rights reserved.</p>
+  </footer>
 </body>
 </html>
