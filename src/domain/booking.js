@@ -10,7 +10,8 @@ export class Booking {
     eventId,
     ticketTierId,
     quantity,
-    unitPriceInMinorUnits
+    unitPriceInMinorUnits,
+    status = BookingStatus.CONFIRMED
   }) {
     if (typeof attendeeId !== 'string' || !attendeeId.trim()) {
       throw new TypeError('Attendee ID is required.');
@@ -28,8 +29,15 @@ export class Booking {
       throw new TypeError('Booking quantity must be a positive integer.');
     }
 
-    if (!Number.isSafeInteger(unitPriceInMinorUnits) || unitPriceInMinorUnits < 0) {
+    if (
+      !Number.isSafeInteger(unitPriceInMinorUnits) ||
+      unitPriceInMinorUnits < 0
+    ) {
       throw new TypeError('Ticket price must be a non-negative integer.');
+    }
+
+    if (!Object.values(BookingStatus).includes(status)) {
+      throw new InvalidBookingError('Invalid booking status.');
     }
 
     const totalPriceInMinorUnits = quantity * unitPriceInMinorUnits;
@@ -46,7 +54,7 @@ export class Booking {
     this.quantity = quantity;
     this.unitPriceInMinorUnits = unitPriceInMinorUnits;
     this.totalPriceInMinorUnits = totalPriceInMinorUnits;
-    this.status = BookingStatus.CONFIRMED;
+    this.status = status;
     this.createdAt = new Date().toISOString();
   }
 
