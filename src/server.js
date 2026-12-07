@@ -8,6 +8,7 @@ import { SQLiteRepository } from './repositories/sqlite.js';
 import { EventService } from './services/eventService.js';
 import { BookingService } from './services/bookingService.js';
 import { MockPaymentGateway } from './lib/mockPaymentGateway.js';
+import { AuthService } from './services/authService.js';
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 const publicDirectory = path.resolve(currentDirectory, '../public');
@@ -15,16 +16,19 @@ const publicDirectory = path.resolve(currentDirectory, '../public');
 export function createAppServer({
   repository,
   paymentGateway = new MockPaymentGateway(),
-  staticDirectory = publicDirectory
+  staticDirectory = publicDirectory,
+  tokenSecret = process.env.TOKEN_SECRET
 } = {}) {
   const db = repository ? null : createDatabase();
   const activeRepository = repository ?? new SQLiteRepository(db);
 
+  const authService = new AuthService(activeRepository, { tokenSecret });
   const eventService = new EventService(activeRepository);
   const bookingService = new BookingService(activeRepository, paymentGateway);
 
   const handler = createRequestHandler({
     publicDirectory: staticDirectory,
+    authService,
     eventService,
     bookingService
   });

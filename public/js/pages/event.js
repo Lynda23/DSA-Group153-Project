@@ -2,7 +2,7 @@ import {
   getEvent,
   createBooking,
   payBooking,
-  expireBooking
+  isLoggedIn
 } from '../api.js';
 
 import {
@@ -31,13 +31,10 @@ const paymentForm = document.querySelector('#paymentForm');
 const paymentMessage = document.querySelector('#paymentMessage');
 const payButton = document.querySelector('#payButton');
 const checkoutTotal = document.querySelector('#checkoutTotal');
-const countdownDisplay = document.querySelector('#countdown');
 
 let currentEvent = null;
 let currentBooking = null;
 let selectedTier = null;
-let countdownInterval = null;
-let checkoutEndsAt = null;
 
 function showMessage(element, message) {
   element.textContent = message;
@@ -159,56 +156,6 @@ async function loadEvent() {
   }
 }
 
-function stopCountdown() {
-  if (countdownInterval) {
-    clearInterval(countdownInterval);
-    countdownInterval = null;
-  }
-}
-
-function updateCountdown() {
-  const remainingMilliseconds = checkoutEndsAt - Date.now();
-
-  if (remainingMilliseconds <= 0) {
-    stopCountdown();
-    expireCheckout();
-    return;
-  }
-
-  const totalSeconds = Math.ceil(remainingMilliseconds / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-
-  countdownDisplay.textContent =
-    `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-}
-
-async function expireCheckout() {
-  if (!currentBooking) return;
-
-  payButton.disabled = true;
-
-  try {
-    await expireBooking(currentBooking.reference);
-    currentBooking = null;
-
-    checkoutSection.hidden = true;
-    bookingSection.hidden = false;
-
-    showMessage(
-      bookingMessage,
-      'Your checkout time expired. Please select your tickets again.'
-    );
-
-    await refreshEvent();
-  } catch (error) {
-    showMessage(
-      paymentMessage,
-      error.message || 'Unable to expire this booking.'
-    );
-  }
-}
-
 async function refreshEvent() {
   currentEvent = await getEvent(eventId);
 
@@ -248,6 +195,12 @@ quantityInput.addEventListener('input', updateTotal);
 
 bookingForm.addEventListener('submit', async (event) => {
   event.preventDefault();
+
+  if (!isLoggedIn()) {
+    window.location.href = 'login.html?redirect=' +
+      encodeURIComponent(window.location.href);
+    return;
+  }
 
   selectedTier = getSelectedTier();
 
@@ -289,13 +242,6 @@ bookingForm.addEventListener('submit', async (event) => {
     paymentMessage.textContent = '';
     paymentForm.reset();
     payButton.disabled = false;
-
-    checkoutEndsAt = Date.now() + 10 * 60 * 1000;
-
-    updateCountdown();
-    stopCountdown();
-
-    countdownInterval = setInterval(updateCountdown, 1000);
   } catch (error) {
     showMessage(
       bookingMessage,
@@ -313,11 +259,6 @@ paymentForm.addEventListener('submit', async (event) => {
 
   if (!currentBooking) {
     showMessage(paymentMessage, 'No active booking was found.');
-    return;
-  }
-
-  if (Date.now() >= checkoutEndsAt) {
-    await expireCheckout();
     return;
   }
 
@@ -340,8 +281,6 @@ paymentForm.addEventListener('submit', async (event) => {
       currentBooking.reference,
       paymentToken
     );
-
-    stopCountdown();
 
     checkoutSection.hidden = true;
     confirmationSection.hidden = false;

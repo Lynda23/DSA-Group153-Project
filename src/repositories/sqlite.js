@@ -17,6 +17,57 @@ export class SQLiteRepository {
     `).run(userId);
   }
 
+  async saveUser(user) {
+    this.db.prepare(`
+      INSERT INTO users (
+        id, email, password_hash, salt, role, created_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(
+      user.id,
+      user.email,
+      user.passwordHash,
+      user.salt,
+      user.role,
+      user.createdAt
+    );
+
+    return user;
+  }
+
+  async getUserByEmail(email) {
+    const row = this.db.prepare(`
+      SELECT * FROM users WHERE email = ?
+    `).get(email);
+
+    if (!row) return null;
+
+    return {
+      id: row.id,
+      email: row.email,
+      passwordHash: row.password_hash,
+      salt: row.salt,
+      role: row.role,
+      createdAt: row.created_at
+    };
+  }
+
+  async getUserById(id) {
+    const row = this.db.prepare(`
+      SELECT * FROM users WHERE id = ?
+    `).get(id);
+
+    if (!row) return null;
+
+    return {
+      id: row.id,
+      email: row.email,
+      passwordHash: row.password_hash,
+      salt: row.salt,
+      role: row.role,
+      createdAt: row.created_at
+    };
+  }
   async saveEvent(event) {
     this.ensureUser(event.organizerId);
 
@@ -84,6 +135,21 @@ export class SQLiteRepository {
 
     for (const row of rows) {
       events.push(await this.getEvent(row.id));
+    }
+
+    return events;
+  }
+  async listEventsForOrganizer(organizerId) {
+    const rows = this.db.prepare(`
+    SELECT id FROM events
+    WHERE organizer_id = ?
+    ORDER BY created_at
+    `).all(organizerId);
+
+    const events = [];
+
+    for (const row of rows) {
+    events.push(await this.getEvent(row.id));
     }
 
     return events;

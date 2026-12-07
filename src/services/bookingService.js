@@ -81,6 +81,10 @@ export class BookingService {
     return booking;
   }
 
+  async listBookingsForUser(userId) {
+    return this.repository.listBookingsForUser(userId);
+  }
+
   async payBooking(reference, userId, paymentToken) {
     const booking = await this.findByReference(reference);
 
