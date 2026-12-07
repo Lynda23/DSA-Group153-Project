@@ -1,5 +1,4 @@
 import { createId } from './ids.js';
-
 export class Event {
   constructor({
     id = createId(),
