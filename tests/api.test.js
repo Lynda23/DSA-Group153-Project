@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAppServer } from '../src/server.js';
-
+import { MemoryRepository } from '../src/repositories/memory.js';
 test('REST API supports the complete event booking workflow', async () => {
   let chargeCount = 0;
 
@@ -16,12 +16,14 @@ test('REST API supports the complete event booking workflow', async () => {
     }
   };
 
-  const server = createAppServer({ paymentGateway });
+  const server = createAppServer({
+    repository: new MemoryRepository(),
+    paymentGateway
+  });
 
   await new Promise((resolve) => {
     server.listen(0, '127.0.0.1', resolve);
   });
-
   const address = server.address();
   const baseUrl = `http://127.0.0.1:${address.port}`;
 
