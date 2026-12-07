@@ -64,3 +64,23 @@ I used AI assistance to:
 The overselling demonstration confirmed that exactly 1 of 50 booking attempts succeeded, while the other 49 were rejected with SOLD_OUT. The database recorded exactly 1 booking and 1 seat sold.
 
 All 27 automated tests passed, including the overselling test. The SQLite persistence check also confirmed that event records survived closing and reopening the database.
+
+## Build 6 - Frontend on Mock Data
+
+I used AI assistance to:
+- Build a responsive homepage using HTML, CSS and vanilla JavaScript.
+- Create mock event data for five published events across Nigerian cities.
+- Implement event browsing, searching, city filtering, date filtering and maximum-price filtering.
+- Implement sorting by date, ticket price and ticket availability.
+- Create an event details page with ticket type selection and quantity validation.
+- Implement mock booking creation and simulated card payments without processing real payments.
+- Handle declined payments and allow payment retries.
+- Implement a 10-minute checkout countdown and booking expiry.
+- Release reserved tickets when an unpaid checkout expires.
+- Display booking confirmation and a unique booking reference after successful payment.
+- Keep mock data access inside the frontend API module and use textContent for dynamic content.
+- Test the frontend manually in the browser and check JavaScript syntax.
+
+Manual browser testing confirmed that event browsing, search, filters, sorting, ticket selection, declined payments, successful payments and checkout expiry worked as expected.
+
+All 27 existing automated tests passed after the frontend implementation. No existing backend test regressions were detected.
