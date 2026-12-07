@@ -2,7 +2,17 @@ import { createId } from './ids.js';
 import { TicketInventory } from './inventory.js';
 
 export class TicketTier {
-  constructor({ id = createId(), name, priceInMinorUnits, capacity }) {
+  constructor({
+    id = createId(),
+    eventId,
+    name,
+    priceInMinorUnits,
+    capacity
+  }) {
+    if (typeof eventId !== 'string' || !eventId.trim()) {
+      throw new TypeError('Event ID is required.');
+    }
+
     if (typeof name !== 'string' || !name.trim()) {
       throw new TypeError('Ticket tier name is required.');
     }
@@ -16,6 +26,7 @@ export class TicketTier {
     }
 
     this.id = id;
+    this.eventId = eventId;
     this.name = name.trim();
     this.priceInMinorUnits = priceInMinorUnits;
     this.inventory = new TicketInventory(capacity);

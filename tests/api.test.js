@@ -1,0 +1,193 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createAppServer } from '../src/server.js';
+
+test('REST API supports the complete event booking workflow', async () => {
+  let chargeCount = 0;
+
+  const paymentGateway = {
+    async charge({ paymentToken }) {
+      chargeCount++;
+
+      return {
+        success: paymentToken === 'tok_success',
+        transactionId: 'test-transaction'
+      };
+    }
+  };
+
+  const server = createAppServer({ paymentGateway });
+
+  await new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
+
+  const address = server.address();
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  const request = async (method, path, userId, body) => {
+    const response = await fetch(`${baseUrl}${path}`, {
+      method,
+      headers: {
+        ...(userId ? { 'x-user-id': userId } : {}),
+        ...(body ? { 'Content-Type': 'application/json' } : {})
+      },
+      ...(body ? { body: JSON.stringify(body) } : {})
+    });
+
+    return {
+      status: response.status,
+      data: await response.json()
+    };
+  };
+
+  try {
+    const health = await request('GET', '/health');
+
+    assert.equal(health.status, 200);
+    assert.deepEqual(health.data, { status: 'ok' });
+
+    const unauthenticated = await request(
+      'POST',
+      '/api/events',
+      null,
+      {
+        title: 'Tech Conference',
+        city: 'Lagos',
+        venue: 'Convention Centre',
+        startsAt: '2027-06-15T10:00:00Z'
+      }
+    );
+
+    assert.equal(unauthenticated.status, 401);
+    assert.equal(unauthenticated.data.error.code, 'UNAUTHENTICATED');
+
+    const created = await request('POST', '/api/events', 'organizer-1', {
+      title: 'Tech Conference',
+      city: 'Lagos',
+      venue: 'Convention Centre',
+      startsAt: '2027-06-15T10:00:00Z'
+    });
+
+    assert.equal(created.status, 201);
+
+    const eventId = created.data.id;
+
+    const tier = await request(
+      'POST',
+      `/api/events/${eventId}/tiers`,
+      'organizer-1',
+      {
+        name: 'General',
+        priceCents: 500000,
+        capacity: 3
+      }
+    );
+
+    assert.equal(tier.status, 201);
+    assert.equal(tier.data.seatsLeft, 3);
+
+    const published = await request(
+      'POST',
+      `/api/events/${eventId}/publish`,
+      'organizer-1'
+    );
+
+    assert.equal(published.status, 200);
+    assert.equal(published.data.status, 'published');
+
+    const events = await request('GET', '/api/events');
+
+    assert.equal(events.status, 200);
+    assert.equal(events.data.length, 1);
+
+    const booking = await request('POST', '/api/bookings', 'attendee-1', {
+      tierId: tier.data.id,
+      quantity: 2
+    });
+
+    assert.equal(booking.status, 201);
+    assert.equal(booking.data.status, 'PENDING');
+    assert.equal(booking.data.amountCents, 1000000);
+
+    const declined = await request(
+      'POST',
+      `/api/bookings/${booking.data.reference}/pay`,
+      'attendee-1',
+      { paymentToken: 'tok_declined' }
+    );
+
+    assert.equal(declined.status, 402);
+    assert.equal(declined.data.error.code, 'PAYMENT_DECLINED');
+
+    const pending = await request(
+      'GET',
+      `/api/bookings/${booking.data.reference}`,
+      'attendee-1'
+    );
+
+    assert.equal(pending.data.status, 'PENDING');
+
+    const paid = await request(
+      'POST',
+      `/api/bookings/${booking.data.reference}/pay`,
+      'attendee-1',
+      { paymentToken: 'tok_success' }
+    );
+
+    assert.equal(paid.status, 200);
+    assert.equal(paid.data.status, 'PAID');
+
+    const repeatedPayment = await request(
+      'POST',
+      `/api/bookings/${booking.data.reference}/pay`,
+      'attendee-1',
+      { paymentToken: 'tok_success' }
+    );
+
+    assert.equal(repeatedPayment.status, 409);
+    assert.equal(repeatedPayment.data.error.code, 'INVALID_TRANSITION');
+    assert.equal(chargeCount, 2);
+
+    const cancelledBooking = await request(
+      'POST',
+      '/api/bookings',
+      'attendee-2',
+      {
+        tierId: tier.data.id,
+        quantity: 1
+      }
+    );
+
+    assert.equal(cancelledBooking.status, 201);
+
+    const cancelled = await request(
+      'POST',
+      `/api/bookings/${cancelledBooking.data.reference}/cancel`,
+      'attendee-2'
+    );
+
+    assert.equal(cancelled.status, 200);
+    assert.equal(cancelled.data.status, 'CANCELLED');
+
+    const finalEvent = await request(
+      'GET',
+      `/api/events/${eventId}`
+    );
+
+    assert.equal(finalEvent.data.tiers[0].seatsLeft, 1);
+
+    const forbidden = await request(
+      'GET',
+      `/api/bookings/${booking.data.reference}`,
+      'attendee-2'
+    );
+
+    assert.equal(forbidden.status, 403);
+    assert.equal(forbidden.data.error.code, 'FORBIDDEN');
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+  }
+});

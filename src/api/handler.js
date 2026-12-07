@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { handleApiRequest } from './routes.js';
+import { AppError, ValidationError } from '../domain/errors.js';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -11,7 +13,39 @@ const MIME_TYPES = {
   '.svg': 'image/svg+xml'
 };
 
-export function createRequestHandler(publicDirectory) {
+async function readJsonBody(request) {
+  let rawBody = '';
+
+  for await (const chunk of request) {
+    rawBody += chunk;
+
+    if (rawBody.length > 1_000_000) {
+      throw new ValidationError('Request body is too large.');
+    }
+  }
+
+  if (!rawBody.trim()) return {};
+
+  try {
+    return JSON.parse(rawBody);
+  } catch {
+    throw new ValidationError('Request body contains invalid JSON.');
+  }
+}
+
+function sendJson(response, statusCode, body) {
+  response.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8'
+  });
+
+  response.end(JSON.stringify(body));
+}
+
+export function createRequestHandler({
+  publicDirectory,
+  eventService,
+  bookingService
+}) {
   const root = path.resolve(publicDirectory);
 
   return async function handleRequest(request, response) {
@@ -20,22 +54,44 @@ export function createRequestHandler(publicDirectory) {
 
       if (url.pathname === '/health') {
         if (request.method !== 'GET') {
-          response.writeHead(405, { Allow: 'GET' });
-          response.end();
+          sendJson(response, 405, {
+            error: {
+              code: 'METHOD_NOT_ALLOWED',
+              message: 'Method not allowed.'
+            }
+          });
           return;
         }
 
-        response.writeHead(200, {
-          'Content-Type': 'application/json'
+        sendJson(response, 200, { status: 'ok' });
+        return;
+      }
+
+      if (url.pathname.startsWith('/api/')) {
+        const body = ['POST', 'PUT', 'PATCH'].includes(request.method)
+          ? await readJsonBody(request)
+          : {};
+
+        const result = await handleApiRequest({
+          method: request.method,
+          url,
+          headers: request.headers,
+          body,
+          eventService,
+          bookingService
         });
 
-        response.end(JSON.stringify({ status: 'ok' }));
+        sendJson(response, result.statusCode, result.body);
         return;
       }
 
       if (!['GET', 'HEAD'].includes(request.method)) {
-        response.writeHead(405, { Allow: 'GET, HEAD' });
-        response.end();
+        sendJson(response, 405, {
+          error: {
+            code: 'METHOD_NOT_ALLOWED',
+            message: 'Method not allowed.'
+          }
+        });
         return;
       }
 
@@ -50,8 +106,12 @@ export function createRequestHandler(publicDirectory) {
         relativePath.startsWith('..') ||
         path.isAbsolute(relativePath)
       ) {
-        response.writeHead(403);
-        response.end('Forbidden');
+        sendJson(response, 403, {
+          error: {
+            code: 'FORBIDDEN',
+            message: 'Access denied.'
+          }
+        });
         return;
       }
 
@@ -60,21 +120,21 @@ export function createRequestHandler(publicDirectory) {
         MIME_TYPES[path.extname(filePath).toLowerCase()] ||
         'application/octet-stream';
 
-      response.writeHead(200, {
-        'Content-Type': contentType
-      });
-
+      response.writeHead(200, { 'Content-Type': contentType });
       response.end(request.method === 'HEAD' ? undefined : content);
     } catch (error) {
-      const statusCode = error.code === 'ENOENT' ? 404 : 500;
+      const statusCode = error instanceof AppError
+        ? error.statusCode
+        : 500;
 
-      response.writeHead(statusCode, {
-        'Content-Type': 'text/plain; charset=utf-8'
+      sendJson(response, statusCode, {
+        error: {
+          code: error instanceof AppError ? error.code : 'INTERNAL_ERROR',
+          message: error instanceof AppError
+            ? error.message
+            : 'An unexpected server error occurred.'
+        }
       });
-
-      response.end(
-        statusCode === 404 ? 'Not Found' : 'Internal Server Error'
-      );
     }
   };
 }
