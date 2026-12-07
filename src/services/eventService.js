@@ -96,7 +96,7 @@ export class EventService {
     }
 
     event.status = 'published';
-    return event;
+    return this.repository.saveEvent(event);
   }
 
   async unpublishEvent(eventId, organizerId) {
@@ -115,7 +115,7 @@ export class EventService {
     }
 
     event.status = 'draft';
-    return event;
+    return this.repository.saveEvent(event);
   }
 
   async getEvent(eventId) {

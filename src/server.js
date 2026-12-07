@@ -3,7 +3,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { createRequestHandler } from './api/handler.js';
-import { MemoryRepository } from './repositories/memory.js';
+import { createDatabase } from './db/connection.js';
+import { SQLiteRepository } from './repositories/sqlite.js';
 import { EventService } from './services/eventService.js';
 import { BookingService } from './services/bookingService.js';
 import { MockPaymentGateway } from './lib/mockPaymentGateway.js';
@@ -12,12 +13,15 @@ const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 const publicDirectory = path.resolve(currentDirectory, '../public');
 
 export function createAppServer({
-  repository = new MemoryRepository(),
+  repository,
   paymentGateway = new MockPaymentGateway(),
   staticDirectory = publicDirectory
 } = {}) {
-  const eventService = new EventService(repository);
-  const bookingService = new BookingService(repository, paymentGateway);
+  const db = repository ? null : createDatabase();
+  const activeRepository = repository ?? new SQLiteRepository(db);
+
+  const eventService = new EventService(activeRepository);
+  const bookingService = new BookingService(activeRepository, paymentGateway);
 
   const handler = createRequestHandler({
     publicDirectory: staticDirectory,
@@ -25,7 +29,13 @@ export function createAppServer({
     bookingService
   });
 
-  return createServer(handler);
+  const server = createServer(handler);
+
+  if (db) {
+    server.on('close', () => db.close());
+  }
+
+  return server;
 }
 
 const server = createAppServer();

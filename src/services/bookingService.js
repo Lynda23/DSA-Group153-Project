@@ -105,7 +105,7 @@ export class BookingService {
     }
 
     booking.transitionTo(BookingStatus.PAID);
-
+    await this.repository.saveBooking(booking);
     return booking;
   }
 
@@ -135,6 +135,8 @@ export class BookingService {
     tier.inventory.release(booking.quantity);
     booking.transitionTo(BookingStatus.CANCELLED);
 
+    await this.repository.saveTier(tier);
+    await this.repository.saveBooking(booking);
     return booking;
   }
 

@@ -47,3 +47,20 @@ I used AI assistance to:
 The API integration test covers the event creation, ticket tier, publishing, search, booking, payment and cancellation workflow. It also checks authentication, ownership restrictions, declined payments and seat release.
 
 All 26 automated tests passed after the corrections.
+## Build 5 — SQLite and Overselling Fix
+
+I used AI assistance to:
+- Create the SQLite database schema for users, events, ticket tiers and bookings, including primary keys, foreign keys, unique constraints and inventory validation.
+- Implement the database connection using Node.js's built-in `node:sqlite` module.
+- Create a SQLite repository with parameterised queries while preserving the existing repository interface.
+- Update the application server to use SQLite for persistent storage.
+- Implement an atomic database inventory update to prevent multiple attendees from booking the last available ticket.
+- Create a database seeding script and an overselling demonstration script.
+- Create an automated test that sends 50 simultaneous booking attempts for one remaining ticket.
+- Update booking and event services to persist booking status, cancellations, ticket inventory and event publication changes.
+- Verify that database records remain available after closing and reopening the connection.
+- Add a `.gitignore` file to exclude local SQLite database files and environment files.
+
+The overselling demonstration confirmed that exactly 1 of 50 booking attempts succeeded, while the other 49 were rejected with SOLD_OUT. The database recorded exactly 1 booking and 1 seat sold.
+
+All 27 automated tests passed, including the overselling test. The SQLite persistence check also confirmed that event records survived closing and reopening the database.
