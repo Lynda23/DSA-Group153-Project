@@ -1,5 +1,6 @@
 import { Booking } from '../domain/booking.js';
 import { NotFoundError, AlreadyCancelledError } from '../domain/errors.js';
+import { BookingStatus } from '../domain/bookingState.js';
 import { WaitlistQueue } from '../domain/waitlistQueue.js';
 
 export class BookingService {
@@ -81,14 +82,14 @@ export class BookingService {
   cancelBooking(reference) {
     const booking = this.findByReference(reference);
 
-    if (booking.status === 'CANCELLED') {
+    if (booking.status === BookingStatus.CANCELLED) {
       throw new AlreadyCancelledError();
     }
 
     const inventory = this.inventories.get(reference);
     inventory.release(booking.quantity);
 
-    booking.status = 'CANCELLED';
+    booking.transitionTo(BookingStatus.CANCELLED);
 
     return booking;
   }

@@ -19,3 +19,15 @@ I used AI assistance to:
 - Create automated tests using Node's built-in test runner.
 - Test search behaviour, sorting order, stability and input validation.
 - Identify and correct missing date values in the test data.
+
+## Build 3 — Architecture, State Machine and Server Skeleton
+
+I used AI assistance to:
+- Implement a booking lifecycle state machine with valid status transitions.
+- Update the booking domain model and booking service to support state transitions.
+- Create a Node.js HTTP server using the built-in HTTP module.
+- Implement a request handler for the `/health` endpoint and static files.
+- Test the health endpoint and homepage through HTTP requests.
+- Run the existing test suite, booking demo and lookup benchmark to check for regressions.
+
+The server returned HTTP 200 for both the health endpoint and homepage. All 25 automated tests passed. The booking demo and benchmark also completed successfully.

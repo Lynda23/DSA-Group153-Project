@@ -1,4 +1,6 @@
 import { createId, createReferenceCode } from './ids.js';
+import { BookingStatus, canTransition } from './bookingState.js';
+import { InvalidBookingError } from './errors.js';
 
 export class Booking {
   constructor({
@@ -44,7 +46,18 @@ export class Booking {
     this.quantity = quantity;
     this.unitPriceInMinorUnits = unitPriceInMinorUnits;
     this.totalPriceInMinorUnits = totalPriceInMinorUnits;
-    this.status = 'CONFIRMED';
+    this.status = BookingStatus.CONFIRMED;
     this.createdAt = new Date().toISOString();
+  }
+
+  transitionTo(nextStatus) {
+    if (!canTransition(this.status, nextStatus)) {
+      throw new InvalidBookingError(
+        `Cannot change booking status from ${this.status} to ${nextStatus}.`
+      );
+    }
+
+    this.status = nextStatus;
+    return this;
   }
 }
